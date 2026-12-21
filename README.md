@@ -1,2 +1,0 @@
-# Takip
-Takip eder
