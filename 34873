@@ -1,0 +1,6 @@
+{
+  "name": "Okudum",
+  "description": "Minimalist, tactile reading and habit tracker with 3D roller selection, liquid glass button, and choreographed calendar completion animations.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
