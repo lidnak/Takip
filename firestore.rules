@@ -1,0 +1,426 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Default-deny global safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ==================== GLOBAL PRIMITIVES ====================
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidInviteCode(code) {
+      return code is string && code.size() >= 6 && code.size() <= 12 && code.matches('^[A-Z0-9]+$');
+    }
+
+    function isValidDateIso(dateIso) {
+      return dateIso is string && dateIso.size() == 10 && dateIso.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$');
+    }
+
+    function isValidServerTimestamp(ts) {
+      return ts is timestamp && ts <= request.time;
+    }
+
+    // ==================== ENTITY VALIDATION BLUEPRINTS ====================
+
+    function isValidUserPreferences(data, userId) {
+      return data.userId == userId &&
+        data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 60 &&
+        (!('activePersonalTrackerId' in data) || (data.activePersonalTrackerId is string && data.activePersonalTrackerId.size() <= 128)) &&
+        (!('activeGroupId' in data) || (data.activeGroupId is string && data.activeGroupId.size() <= 128)) &&
+        (!('pausedGroupIds' in data) || (data.pausedGroupIds is list && data.pausedGroupIds.size() <= 50 && (data.pausedGroupIds.size() == 0 || data.pausedGroupIds[0] is string))) &&
+        isValidServerTimestamp(data.createdAt) &&
+        isValidServerTimestamp(data.updatedAt);
+    }
+
+    function isValidPersonalTracker(data) {
+      return data.targetAmount is int && data.targetAmount >= 1 && data.targetAmount <= 100000 &&
+        data.itemName is string && data.itemName.size() >= 1 && data.itemName.size() <= 60 &&
+        data.active is bool &&
+        (!('enabled' in data) || data.enabled is bool) &&
+        (!('startDateIso' in data) || isValidDateIso(data.startDateIso)) &&
+        isValidServerTimestamp(data.createdAt) &&
+        isValidServerTimestamp(data.updatedAt);
+    }
+
+    function isValidPersonalCompletion(data) {
+      return isValidId(data.trackerId) &&
+        isValidDateIso(data.dateIso) &&
+        isValidServerTimestamp(data.createdAt);
+    }
+
+    function isValidUserGroupLog(data) {
+      return isValidInviteCode(data.groupId) &&
+        isValidDateIso(data.dateIso) &&
+        data.rangeText is string && data.rangeText.size() >= 1 && data.rangeText.size() <= 40 &&
+        isValidServerTimestamp(data.createdAt);
+    }
+
+    function isValidGroupTracker(data, groupId) {
+      return isValidId(data.ownerId) &&
+        data.inviteCode == groupId &&
+        isValidInviteCode(data.inviteCode) &&
+        data.itemName is string && data.itemName.size() >= 1 && data.itemName.size() <= 60 &&
+        (!('title' in data) || (data.title is string && data.title.size() >= 1 && data.title.size() <= 60)) &&
+        (!('unitName' in data) || (data.unitName is string && data.unitName.size() >= 1 && data.unitName.size() <= 40)) &&
+        (!('isFlexibleMode' in data) || data.isFlexibleMode is bool) &&
+        (!('targetDays' in data) || (data.targetDays is int && data.targetDays >= 1 && data.targetDays <= 3650)) &&
+        data.totalParts is int && data.totalParts >= 1 && data.totalParts <= 100000 &&
+        data.participantCount is int && data.participantCount >= 1 && data.participantCount <= 500 &&
+        data.dailyQuota is int && data.dailyQuota >= 1 && data.dailyQuota <= 100000 &&
+        isValidDateIso(data.startDateIso) &&
+        (!('timeZoneId' in data) || (data.timeZoneId is string && data.timeZoneId.size() >= 1 && data.timeZoneId.size() <= 64)) &&
+        data.memberUids is list && data.memberUids.size() >= 1 && data.memberUids.size() <= 50 &&
+        data.memberUids[0] is string &&
+        (!('adminUids' in data) || (data.adminUids is list && data.adminUids.size() >= 1 && data.adminUids.size() <= 50 && data.adminUids[0] is string)) &&
+        data.memberNames is map && data.memberNames.size() >= 1 && data.memberNames.size() <= 50 &&
+        data.memberPositions is map && data.memberPositions.size() >= 1 && data.memberPositions.size() <= 50 &&
+        (!('memberLastCompletedIso' in data) || (data.memberLastCompletedIso is map && data.memberLastCompletedIso.size() <= 50)) &&
+        isValidServerTimestamp(data.createdAt) &&
+        isValidServerTimestamp(data.updatedAt);
+    }
+
+    function isValidGroupDayStatus(data, dateIso) {
+      return data.dateIso == dateIso &&
+        isValidDateIso(data.dateIso) &&
+        data.completedUids is list && data.completedUids.size() <= 50 &&
+        (data.completedUids.size() == 0 || data.completedUids[0] is string) &&
+        data.completedNames is map && data.completedNames.size() <= 50 &&
+        isValidServerTimestamp(data.createdAt) &&
+        isValidServerTimestamp(data.updatedAt);
+    }
+
+    function isGroupMember(groupId) {
+      return exists(/databases/$(database)/documents/groupTrackers/$(groupId)) &&
+        request.auth.uid in get(/databases/$(database)/documents/groupTrackers/$(groupId)).data.memberUids;
+    }
+
+    // ==================== USER PREFERENCES & PERSONAL TRACKING ====================
+
+    match /users/{userId} {
+      allow get: if isOwner(userId) && isValidId(userId);
+      allow list: if false;
+
+      allow create: if isOwner(userId) &&
+        isValidId(userId) &&
+        incoming().keys().hasAll(['userId', 'displayName', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['userId', 'displayName', 'activePersonalTrackerId', 'activeGroupId', 'pausedGroupIds', 'createdAt', 'updatedAt']) &&
+        isValidUserPreferences(incoming(), userId);
+
+      allow update: if isOwner(userId) &&
+        isValidId(userId) &&
+        isValidUserPreferences(incoming(), userId) &&
+        incoming().userId == existing().userId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'activePersonalTrackerId', 'activeGroupId', 'pausedGroupIds', 'updatedAt']);
+
+      allow delete: if isOwner(userId) && isValidId(userId);
+
+      // Personal Trackers (Sahsi Takip)
+      match /personalTrackers/{trackerId} {
+        allow get: if isOwner(userId) && isValidId(trackerId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+          isValidId(trackerId) &&
+          incoming().keys().hasAll(['targetAmount', 'itemName', 'active', 'enabled', 'startDateIso', 'createdAt', 'updatedAt']) &&
+          incoming().keys().hasOnly(['targetAmount', 'itemName', 'active', 'enabled', 'startDateIso', 'createdAt', 'updatedAt']) &&
+          isValidPersonalTracker(incoming());
+
+        allow update: if isOwner(userId) &&
+          isValidId(trackerId) &&
+          isValidPersonalTracker(incoming()) &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['targetAmount', 'itemName', 'active', 'enabled', 'startDateIso', 'updatedAt']);
+
+        allow delete: if isOwner(userId) && isValidId(trackerId);
+      }
+
+      // Personal Daily Completion Logs
+      match /personalCompletions/{completionId} {
+        allow get: if isOwner(userId) && isValidId(completionId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+          isValidId(completionId) &&
+          incoming().keys().hasAll(['trackerId', 'dateIso', 'createdAt']) &&
+          incoming().keys().hasOnly(['trackerId', 'dateIso', 'createdAt']) &&
+          isValidPersonalCompletion(incoming()) &&
+          exists(/databases/$(database)/documents/users/$(userId)/personalTrackers/$(incoming().trackerId));
+
+        allow update: if false;
+
+        allow delete: if isOwner(userId) && isValidId(completionId);
+      }
+
+      // User's Personal Calendar Logs for Joined Groups
+      match /groupLogs/{logId} {
+        allow get: if isOwner(userId) && isValidId(logId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+          isValidId(logId) &&
+          incoming().keys().hasAll(['groupId', 'dateIso', 'rangeText', 'createdAt']) &&
+          incoming().keys().hasOnly(['groupId', 'dateIso', 'rangeText', 'createdAt']) &&
+          isValidUserGroupLog(incoming()) &&
+          isGroupMember(incoming().groupId);
+
+        allow update: if isOwner(userId) &&
+          isValidId(logId) &&
+          incoming().keys().hasAll(['groupId', 'dateIso', 'rangeText', 'createdAt']) &&
+          incoming().keys().hasOnly(['groupId', 'dateIso', 'rangeText', 'createdAt']) &&
+          isValidUserGroupLog(incoming()) &&
+          incoming().groupId == existing().groupId &&
+          incoming().dateIso == existing().dateIso &&
+          isGroupMember(incoming().groupId);
+
+        allow delete: if isOwner(userId) && isValidId(logId);
+      }
+    }
+
+    // ==================== SHARED GROUP TRACKING (TOPLU TAKIP) ====================
+
+    match /groupTrackers/{groupId} {
+      // Exact invite code lookup (zero PII in document)
+      allow get: if isSignedIn() && isValidInviteCode(groupId);
+
+      // Secure list: only groups the user belongs to (client MUST filter with whereArrayContains("memberUids", uid))
+      allow list: if isSignedIn() && request.auth.uid in resource.data.memberUids;
+
+      allow create: if isSignedIn() &&
+        isValidInviteCode(groupId) &&
+        incoming().keys().hasAll([
+          'ownerId', 'inviteCode', 'itemName', 'totalParts', 'participantCount',
+          'dailyQuota', 'startDateIso', 'memberUids', 'memberNames', 'memberPositions',
+          'createdAt', 'updatedAt'
+        ]) &&
+        incoming().keys().hasOnly([
+          'ownerId', 'inviteCode', 'title', 'unitName', 'itemName', 'totalParts', 'participantCount',
+          'dailyQuota', 'isFlexibleMode', 'targetDays', 'startDateIso', 'timeZoneId', 'memberUids',
+          'adminUids', 'memberNames', 'memberPositions', 'memberLastCompletedIso', 'createdAt', 'updatedAt'
+        ]) &&
+        incoming().ownerId == request.auth.uid &&
+        incoming().memberUids == [request.auth.uid] &&
+        (!('adminUids' in incoming()) || incoming().adminUids == [request.auth.uid]) &&
+        incoming().memberNames.keys().hasOnly([request.auth.uid]) &&
+        incoming().memberPositions.keys().hasOnly([request.auth.uid]) &&
+        (!('memberLastCompletedIso' in incoming()) || incoming().memberLastCompletedIso.size() == 0) &&
+        incoming().memberNames[request.auth.uid] is string &&
+        incoming().memberNames[request.auth.uid].size() >= 1 &&
+        incoming().memberNames[request.auth.uid].size() <= 60 &&
+        incoming().memberPositions[request.auth.uid] is int &&
+        incoming().memberPositions[request.auth.uid] >= 1 &&
+        incoming().memberPositions[request.auth.uid] <= incoming().participantCount &&
+        isValidGroupTracker(incoming(), groupId);
+
+      function canJoinGroup(inc, ext, changed) {
+        let uid = request.auth.uid;
+        let maxPos = inc.memberUids.size() > ext.participantCount ? inc.memberUids.size() : ext.participantCount;
+        return !(uid in ext.memberUids) &&
+          (uid in inc.memberUids) &&
+          inc.memberUids.size() == ext.memberUids.size() + 1 &&
+          inc.memberUids.hasAll(ext.memberUids) &&
+          changed.hasOnly(['memberUids', 'memberNames', 'memberPositions', 'participantCount', 'updatedAt']) &&
+          inc.memberNames.diff(ext.memberNames).affectedKeys().hasOnly([uid]) &&
+          inc.memberPositions.diff(ext.memberPositions).affectedKeys().hasOnly([uid]) &&
+          inc.memberNames[uid] is string &&
+          inc.memberNames[uid].size() >= 1 &&
+          inc.memberNames[uid].size() <= 60 &&
+          inc.memberPositions[uid] is int &&
+          inc.memberPositions[uid] >= 1 &&
+          inc.memberPositions[uid] <= maxPos;
+      }
+
+      function isGroupAdmin(ext) {
+        let uid = request.auth.uid;
+        return uid == ext.ownerId || ('adminUids' in ext && uid in ext.adminUids);
+      }
+
+      function canLeaveGroup(inc, ext, changed) {
+        let uid = request.auth.uid;
+        return (uid in ext.memberUids) &&
+          ext.memberUids.size() > 1 &&
+          !(uid in inc.memberUids) &&
+          inc.memberUids.size() == ext.memberUids.size() - 1 &&
+          ext.memberUids.hasAll(inc.memberUids) &&
+          (inc.ownerId in inc.memberUids) &&
+          (uid == ext.ownerId || inc.ownerId == ext.ownerId) &&
+          (!('adminUids' in inc) || (inc.adminUids.size() >= 1 && inc.memberUids.hasAll(inc.adminUids))) &&
+          changed.hasOnly(['ownerId', 'adminUids', 'memberUids', 'memberNames', 'memberPositions', 'updatedAt']) &&
+          inc.memberNames.diff(ext.memberNames).affectedKeys().hasOnly([uid]) &&
+          inc.memberPositions.diff(ext.memberPositions).affectedKeys().hasOnly([uid]);
+      }
+
+      function canAdminManageAdmins(inc, ext, changed) {
+        return isGroupAdmin(ext) &&
+          changed.hasOnly(['adminUids', 'updatedAt']) &&
+          ('adminUids' in inc) &&
+          inc.adminUids is list &&
+          inc.adminUids.size() >= 1 &&
+          inc.memberUids.hasAll(inc.adminUids);
+      }
+
+      function canMemberSelfUpdate(inc, ext, changed) {
+        let uid = request.auth.uid;
+        return (uid in ext.memberUids) &&
+          changed.hasOnly(['memberNames', 'memberPositions', 'memberLastCompletedIso', 'updatedAt']) &&
+          (
+            !('memberNames' in changed) || (
+              inc.memberNames.diff(ext.memberNames).affectedKeys().hasOnly([uid]) &&
+              inc.memberNames[uid] is string &&
+              inc.memberNames[uid].size() >= 1 &&
+              inc.memberNames[uid].size() <= 60
+            )
+          ) &&
+          (
+            !('memberPositions' in changed) || (
+              inc.memberPositions.diff(ext.memberPositions).affectedKeys().hasOnly([uid]) &&
+              inc.memberPositions[uid] is int &&
+              inc.memberPositions[uid] >= 1 &&
+              inc.memberPositions[uid] <= ext.participantCount
+            )
+          ) &&
+          (
+            !('memberLastCompletedIso' in changed) || (
+              inc.memberLastCompletedIso.diff(ext.get('memberLastCompletedIso', {})).affectedKeys().hasOnly([uid]) &&
+              (
+                inc.memberLastCompletedIso[uid] == '' ||
+                isValidDateIso(inc.memberLastCompletedIso[uid])
+              )
+            )
+          );
+      }
+
+      function canReorderMemberPositions(inc, ext, changed) {
+        let uid = request.auth.uid;
+        return (uid in ext.memberUids) &&
+          changed.hasOnly(['memberPositions', 'updatedAt']) &&
+          inc.memberPositions.keys().hasOnly(ext.memberUids) &&
+          inc.memberPositions.size() == ext.memberPositions.size();
+      }
+
+      function canOwnerEditGroup(inc, ext, changed) {
+        let uid = request.auth.uid;
+        return (uid in ext.memberUids) &&
+          changed.hasOnly([
+            'title', 'unitName', 'itemName', 'totalParts', 'participantCount',
+            'dailyQuota', 'isFlexibleMode', 'targetDays', 'memberPositions',
+            'timeZoneId', 'updatedAt'
+          ]) &&
+          (
+            !('memberPositions' in changed) || (
+              inc.memberPositions.keys().hasOnly(ext.memberUids) &&
+              inc.memberPositions.size() == ext.memberPositions.size()
+            )
+          );
+      }
+
+      function canUpdateGroup(groupId) {
+        let inc = request.resource.data;
+        let ext = resource.data;
+        let changed = inc.diff(ext).affectedKeys();
+        return isSignedIn() &&
+          isValidInviteCode(groupId) &&
+          isValidGroupTracker(inc, groupId) &&
+          inc.inviteCode == ext.inviteCode &&
+          inc.createdAt == ext.createdAt && (
+            canLeaveGroup(inc, ext, changed) ||
+            (
+              inc.ownerId == ext.ownerId && (
+                canJoinGroup(inc, ext, changed) ||
+                canMemberSelfUpdate(inc, ext, changed) ||
+                canReorderMemberPositions(inc, ext, changed) ||
+                canOwnerEditGroup(inc, ext, changed) ||
+                canAdminManageAdmins(inc, ext, changed)
+              )
+            )
+          );
+      }
+
+      // Action-based update branches
+      allow update: if canUpdateGroup(groupId);
+
+      // Admin can delete the group for everyone; or the last remaining member leaving cleans up the doc
+      allow delete: if isSignedIn() &&
+        isValidInviteCode(groupId) && (
+          isGroupAdmin(existing()) ||
+          (request.auth.uid in existing().memberUids && existing().memberUids.size() == 1)
+        );
+
+      // Daily shared completion status across dates (accessible strictly to group members)
+      match /days/{dateIso} {
+        allow get: if isSignedIn() &&
+          isValidInviteCode(groupId) &&
+          isValidDateIso(dateIso) &&
+          isGroupMember(groupId);
+
+        allow list: if isSignedIn() &&
+          isValidInviteCode(groupId) &&
+          isGroupMember(groupId);
+
+        allow create: if isSignedIn() &&
+          isValidInviteCode(groupId) &&
+          isValidDateIso(dateIso) &&
+          incoming().keys().hasAll(['dateIso', 'completedUids', 'completedNames', 'createdAt', 'updatedAt']) &&
+          incoming().keys().hasOnly(['dateIso', 'completedUids', 'completedNames', 'createdAt', 'updatedAt']) &&
+          isValidGroupDayStatus(incoming(), dateIso) &&
+          incoming().completedUids == [request.auth.uid] &&
+          incoming().completedNames.keys().hasOnly([request.auth.uid]) &&
+          incoming().completedNames[request.auth.uid] is string &&
+          incoming().completedNames[request.auth.uid].size() >= 1 &&
+          incoming().completedNames[request.auth.uid].size() <= 60 &&
+          isGroupMember(groupId);
+
+        allow update: if isSignedIn() &&
+          isValidInviteCode(groupId) &&
+          isValidDateIso(dateIso) &&
+          isValidGroupDayStatus(incoming(), dateIso) &&
+          incoming().dateIso == existing().dateIso &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['completedUids', 'completedNames', 'updatedAt']) && (
+            // Action 1: Member marks self as completed today
+            (
+              !(request.auth.uid in existing().completedUids) &&
+              (request.auth.uid in incoming().completedUids) &&
+              incoming().completedUids.size() == existing().completedUids.size() + 1 &&
+              incoming().completedUids.hasAll(existing().completedUids) &&
+              incoming().completedNames.diff(existing().completedNames).affectedKeys().hasOnly([request.auth.uid]) &&
+              incoming().completedNames[request.auth.uid] is string &&
+              incoming().completedNames[request.auth.uid].size() >= 1 &&
+              incoming().completedNames[request.auth.uid].size() <= 60
+            ) ||
+            // Action 2: Member undoes own completion for today
+            (
+              (request.auth.uid in existing().completedUids) &&
+              !(request.auth.uid in incoming().completedUids) &&
+              incoming().completedUids.size() == existing().completedUids.size() - 1 &&
+              existing().completedUids.hasAll(incoming().completedUids) &&
+              incoming().completedNames.diff(existing().completedNames).affectedKeys().hasOnly([request.auth.uid])
+            )
+          ) &&
+          isGroupMember(groupId);
+
+        allow delete: if false;
+      }
+    }
+  }
+}

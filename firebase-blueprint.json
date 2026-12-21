@@ -1,0 +1,261 @@
+{
+  "entities": {
+    "UserPreferences": {
+      "title": "UserPreferences",
+      "description": "Non-PII per-user display preferences and active tracker selection.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Owner Firebase Auth UID."
+        },
+        "displayName": {
+          "type": "string",
+          "description": "Short display label shown to group members."
+        },
+        "activePersonalTrackerId": {
+          "type": "string",
+          "description": "Currently selected personal tracker document ID."
+        },
+        "activeGroupId": {
+          "type": "string",
+          "description": "Currently selected group tracker invite code / document ID."
+        },
+        "pausedGroupIds": {
+          "type": "array",
+          "description": "Bounded list (max 50) of group IDs currently paused by the user."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set via FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": ["userId", "displayName", "createdAt", "updatedAt"]
+    },
+    "PersonalTracker": {
+      "title": "PersonalTracker",
+      "description": "A user's personal reading or habit tracker in the Sahsi Takip tab.",
+      "type": "object",
+      "properties": {
+        "targetAmount": {
+          "type": "integer",
+          "description": "Daily target count (e.g. 25)."
+        },
+        "itemName": {
+          "type": "string",
+          "description": "Name of what is being read or tracked (e.g. sayfa kitap)."
+        },
+        "active": {
+          "type": "boolean",
+          "description": "Whether this tracker is currently selected."
+        },
+        "enabled": {
+          "type": "boolean",
+          "description": "Whether tracking is currently active (true) or paused/deactivated (false)."
+        },
+        "startDateIso": {
+          "type": "string",
+          "description": "Date (YYYY-MM-DD) when the tracker was activated; calendar tracking starts here."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set via FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": ["targetAmount", "itemName", "active", "enabled", "startDateIso", "createdAt", "updatedAt"]
+    },
+    "PersonalCompletion": {
+      "title": "PersonalCompletion",
+      "description": "A daily completion log for a personal tracker.",
+      "type": "object",
+      "properties": {
+        "trackerId": {
+          "type": "string",
+          "description": "Parent PersonalTracker document ID."
+        },
+        "dateIso": {
+          "type": "string",
+          "description": "Completion date in YYYY-MM-DD format."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": ["trackerId", "dateIso", "createdAt"]
+    },
+    "UserGroupLog": {
+      "title": "UserGroupLog",
+      "description": "User's personal completion calendar log for a group tracker.",
+      "type": "object",
+      "properties": {
+        "groupId": {
+          "type": "string",
+          "description": "Parent GroupTracker document ID / invite code."
+        },
+        "dateIso": {
+          "type": "string",
+          "description": "Completion date in YYYY-MM-DD format."
+        },
+        "rangeText": {
+          "type": "string",
+          "description": "Assigned reading count or range completed on this date."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": ["groupId", "dateIso", "rangeText", "createdAt"]
+    },
+    "GroupTracker": {
+      "title": "GroupTracker",
+      "description": "A shared reading group in the Toplu Takip tab keyed by invite code.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "Creator Firebase Auth UID."
+        },
+        "inviteCode": {
+          "type": "string",
+          "description": "Short uppercase invite code matching document ID."
+        },
+        "itemName": {
+          "type": "string",
+          "description": "Shared item being read (e.g. sayfa, cuz, tesbihat)."
+        },
+        "totalParts": {
+          "type": "integer",
+          "description": "Total parts in one full reading cycle."
+        },
+        "participantCount": {
+          "type": "integer",
+          "description": "Planned participant count for daily rotation calculation."
+        },
+        "dailyQuota": {
+          "type": "integer",
+          "description": "Daily parts assigned per member."
+        },
+        "startDateIso": {
+          "type": "string",
+          "description": "Cycle start date in YYYY-MM-DD format."
+        },
+        "timeZoneId": {
+          "type": "string",
+          "description": "IANA timezone ID (e.g. Europe/Istanbul) used to keep all group members on the same cycle day."
+        },
+        "memberUids": {
+          "type": "array",
+          "description": "Bounded list (max 50) of authenticated member UIDs."
+        },
+        "memberNames": {
+          "type": "object",
+          "description": "Map of member UID to short display name."
+        },
+        "memberPositions": {
+          "type": "object",
+          "description": "Map of member UID to 1-indexed turn position."
+        },
+        "memberLastCompletedIso": {
+          "type": "object",
+          "description": "Map of member UID to latest completed YYYY-MM-DD date ISO for instant real-time sync."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set via FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": [
+        "ownerId",
+        "inviteCode",
+        "itemName",
+        "totalParts",
+        "participantCount",
+        "dailyQuota",
+        "startDateIso",
+        "memberUids",
+        "memberNames",
+        "memberPositions",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "GroupDayStatus": {
+      "title": "GroupDayStatus",
+      "description": "Real-time daily completion summary for a group on a specific date.",
+      "type": "object",
+      "properties": {
+        "dateIso": {
+          "type": "string",
+          "description": "Date in YYYY-MM-DD format matching document ID."
+        },
+        "completedUids": {
+          "type": "array",
+          "description": "Bounded list (max 50) of member UIDs who pressed Okudum on this date."
+        },
+        "completedNames": {
+          "type": "object",
+          "description": "Map of member UID to display label for members who completed today."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set via FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": ["dateIso", "completedUids", "completedNames", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserPreferences" },
+      "description": "Per-user display name and active tracker preferences."
+    },
+    "/users/{userId}/personalTrackers/{trackerId}": {
+      "schema": { "$ref": "#/entities/PersonalTracker" },
+      "description": "Personal trackers shown in the Sahsi Takip tab."
+    },
+    "/users/{userId}/personalCompletions/{completionId}": {
+      "schema": { "$ref": "#/entities/PersonalCompletion" },
+      "description": "Daily completion records for personal trackers."
+    },
+    "/users/{userId}/groupLogs/{logId}": {
+      "schema": { "$ref": "#/entities/UserGroupLog" },
+      "description": "Personal completion calendar logs for joined group trackers."
+    },
+    "/groupTrackers/{groupId}": {
+      "schema": { "$ref": "#/entities/GroupTracker" },
+      "description": "Shared group trackers shown in the Toplu Takip tab."
+    },
+    "/groupTrackers/{groupId}/days/{dateIso}": {
+      "schema": { "$ref": "#/entities/GroupDayStatus" },
+      "description": "Real-time shared daily completion state for a group."
+    }
+  }
+}
