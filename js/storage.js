@@ -309,28 +309,43 @@ export class FirebaseSyncBridge {
   }
 
   observeGroupDay(groupId, dateIso) {
-    if (!this.enabled || !this.user || !groupId || !dateIso) return;
-    const key = `${groupId}_${dateIso}`;
-    if (this.dayUnsubs.has(key)) return;
-    const { doc, onSnapshot } = this.mods.fsMod;
-    const unsub = onSnapshot(doc(this.db, 'groupTrackers', groupId, 'days', dateIso), (snap) => {
-      const data = snap.exists() ? snap.data() : { dateIso, completedUids: [], completedNames: {} };
-      this.onSyncUpdate({ type: 'groupDay', groupId, dateIso, data });
-    });
-    this.dayUnsubs.set(key, unsub);
+    if (!this.enabled || !this.user || !groupId) return;
+    // Observe the entire group's days subcollection once so all past/present calendar days stay live-synced
+    const allKey = `all_${groupId}`;
+    if (!this.dayUnsubs.has(allKey)) {
+      const { collection, onSnapshot } = this.mods.fsMod;
+      const unsub = onSnapshot(
+        collection(this.db, 'groupTrackers', groupId, 'days'),
+        (snap) => {
+          snap.docChanges().forEach((chg) => {
+            const dIso = chg.doc.id;
+            const data = chg.type === 'removed'
+              ? { dateIso: dIso, completedUids: [], completedNames: {} }
+              : chg.doc.data();
+            this.onSyncUpdate({ type: 'groupDay', groupId, dateIso: dIso, data });
+          });
+        },
+        (err) => console.warn('Group days listener error:', err)
+      );
+      this.dayUnsubs.set(allKey, unsub);
+    }
   }
 
   async savePersonalTracker(tracker) {
     if (!this.user) return;
-    const { doc, setDoc, serverTimestamp } = this.mods.fsMod;
-    await setDoc(doc(this.db, 'users', this.user.uid, 'personalTrackers', tracker.id), {
+    const { doc, setDoc, getDoc, serverTimestamp } = this.mods.fsMod;
+    const ref = doc(this.db, 'users', this.user.uid, 'personalTrackers', tracker.id);
+    const snap = await getDoc(ref);
+    const payload = {
       targetAmount: Number(tracker.targetAmount) || 1,
       itemName: tracker.itemName,
       active: Boolean(tracker.active),
       enabled: tracker.enabled !== false,
       startDateIso: tracker.startDateIso || todayIso(),
       updatedAt: serverTimestamp()
-    }, { merge: true });
+    };
+    if (!snap.exists()) payload.createdAt = serverTimestamp();
+    await setDoc(ref, payload, { merge: true });
   }
 
   async deletePersonalTracker(trackerId) {
@@ -341,10 +356,13 @@ export class FirebaseSyncBridge {
 
   async setPersonalCompletion(trackerId, dateIso, completed) {
     if (!this.user) return;
-    const { doc, setDoc, deleteDoc, serverTimestamp } = this.mods.fsMod;
+    const { doc, getDoc, setDoc, deleteDoc, serverTimestamp } = this.mods.fsMod;
     const ref = doc(this.db, 'users', this.user.uid, 'personalCompletions', `${trackerId}_${dateIso}`);
     if (completed) {
-      await setDoc(ref, { trackerId, dateIso, createdAt: serverTimestamp() }, { merge: true });
+      const snap = await getDoc(ref);
+      if (!snap.exists()) {
+        await setDoc(ref, { trackerId, dateIso, createdAt: serverTimestamp() });
+      }
     } else {
       await deleteDoc(ref);
     }
@@ -366,23 +384,58 @@ export class FirebaseSyncBridge {
 
   async setGroupDayCompletion(group, dateIso, completed) {
     if (!this.user) return;
-    const { doc, setDoc, arrayUnion, arrayRemove, serverTimestamp } = this.mods.fsMod;
+    const { doc, runTransaction, updateDoc, serverTimestamp } = this.mods.fsMod;
     const uid = this.user.uid;
     const dayRef = doc(this.db, 'groupTrackers', group.id, 'days', dateIso);
-    const name = this.user.displayName || 'Okuyucu';
-    await setDoc(dayRef, {
-      dateIso,
-      completedUids: completed ? arrayUnion(uid) : arrayRemove(uid),
-      [`completedNames.${uid}`]: name,
-      updatedAt: serverTimestamp()
-    }, { merge: true });
+    const name = (this.user.displayName || 'Okuyucu').trim().slice(0, 60) || 'Okuyucu';
+
+    await runTransaction(this.db, async (tx) => {
+      const snap = await tx.get(dayRef);
+      if (!snap.exists()) {
+        if (!completed) return;
+        tx.set(dayRef, {
+          dateIso,
+          completedUids: [uid],
+          completedNames: { [uid]: name },
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp()
+        });
+      } else {
+        const data = snap.data() || {};
+        const existingUids = Array.isArray(data.completedUids) ? data.completedUids : [];
+        const existingNames = data.completedNames && typeof data.completedNames === 'object' ? { ...data.completedNames } : {};
+
+        if (completed) {
+          if (!existingUids.includes(uid) && existingUids.length < 50) {
+            tx.update(dayRef, {
+              completedUids: [...existingUids, uid],
+              completedNames: { ...existingNames, [uid]: name },
+              updatedAt: serverTimestamp()
+            });
+          }
+        } else {
+          if (existingUids.includes(uid)) {
+            delete existingNames[uid];
+            tx.update(dayRef, {
+              completedUids: existingUids.filter((id) => id !== uid),
+              completedNames: existingNames,
+              updatedAt: serverTimestamp()
+            });
+          }
+        }
+      }
+    });
 
     if (dateIso === todayIso()) {
-      const gRef = doc(this.db, 'groupTrackers', group.id);
-      await setDoc(gRef, {
-        memberLastCompletedIso: { [uid]: completed ? dateIso : '' },
-        updatedAt: serverTimestamp()
-      }, { merge: true });
+      try {
+        const gRef = doc(this.db, 'groupTrackers', group.id);
+        await updateDoc(gRef, {
+          [`memberLastCompletedIso.${uid}`]: completed ? dateIso : '',
+          updatedAt: serverTimestamp()
+        });
+      } catch (_) {
+        // Non-fatal metadata update
+      }
     }
   }
 

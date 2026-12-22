@@ -352,7 +352,11 @@ async function togglePersonalCompletion(tracker, dateIso) {
   persistLocal();
   renderApp();
   if (state.cloudUser) {
-    await firebaseBridge.setPersonalCompletion(tracker.id, dateIso, nextCompleted);
+    try {
+      await firebaseBridge.setPersonalCompletion(tracker.id, dateIso, nextCompleted);
+    } catch (err) {
+      showToast(err?.message || 'Kaydedilemedi.');
+    }
   }
 }
 
@@ -382,7 +386,11 @@ async function toggleGroupCompletion(group, dateIso, forceState = null) {
   persistLocal();
   renderApp();
   if (state.cloudUser) {
-    await firebaseBridge.setGroupDayCompletion(group, dateIso, nextDone);
+    try {
+      await firebaseBridge.setGroupDayCompletion(group, dateIso, nextDone);
+    } catch (err) {
+      showToast(err?.message || 'Gün durumu kaydedilemedi.');
+    }
   }
 }
 
