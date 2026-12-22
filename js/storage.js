@@ -12,11 +12,15 @@ const STORAGE_KEYS = {
 };
 
 export function createGuestUserId() {
-  const saved = localStorage.getItem('okudum_guest_uid');
-  if (saved) return saved;
-  const fresh = 'guest_' + Math.random().toString(36).slice(2, 10);
-  localStorage.setItem('okudum_guest_uid', fresh);
-  return fresh;
+  try {
+    const saved = localStorage.getItem('okudum_guest_uid');
+    if (saved) return saved;
+    const fresh = 'guest_' + Math.random().toString(36).slice(2, 10);
+    localStorage.setItem('okudum_guest_uid', fresh);
+    return fresh;
+  } catch (_) {
+    return 'guest_' + Math.random().toString(36).slice(2, 10);
+  }
 }
 
 export function loadLocalState() {
@@ -213,8 +217,10 @@ export class FirebaseSyncBridge {
     provider.setCustomParameters({ prompt: 'select_account' });
 
     const ua = navigator.userAgent || '';
+    const isIOS = /iPad|iPhone|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
     const isStandalone = window.matchMedia?.('(display-mode: standalone)').matches || window.navigator.standalone === true;
-    const preferRedirect = useRedirect || isStandalone || /SamsungBrowser/i.test(ua);
+    // On iOS Safari/PWA, cross-origin signInWithRedirect is blocked by Apple ITP; always use signInWithPopup on iOS.
+    const preferRedirect = !isIOS && (useRedirect || isStandalone || /SamsungBrowser/i.test(ua));
 
     if (preferRedirect) {
       await this.mods.authMod.signInWithRedirect(this.auth, provider);
@@ -226,10 +232,19 @@ export class FirebaseSyncBridge {
       return 'popup';
     } catch (err) {
       const code = err?.code || '';
+      if (code === 'auth/unauthorized-domain') {
+        throw new Error(`Bu site adresi (${window.location.hostname}) Firebase Yetkili Alan Adları listesinde ekli değil.`);
+      }
+      if (code === 'auth/popup-blocked') {
+        if (isIOS) {
+          throw new Error("Açılır pencere engellendi. iPhone'da Ayarlar → Safari → Açılır Pencereleri Engelle seçeneğini kapatıp tekrar deneyin.");
+        }
+        await this.mods.authMod.signInWithRedirect(this.auth, provider);
+        return 'redirect';
+      }
       if (
-        code === 'auth/popup-blocked' ||
-        code === 'auth/cancelled-popup-request' ||
-        code === 'auth/operation-not-supported-in-this-environment'
+        !isIOS &&
+        (code === 'auth/cancelled-popup-request' || code === 'auth/operation-not-supported-in-this-environment')
       ) {
         await this.mods.authMod.signInWithRedirect(this.auth, provider);
         return 'redirect';
