@@ -5,7 +5,7 @@
  */
 window.OKUDUM_FIREBASE_CONFIG = {
   apiKey: "AIzaSyCVeHoB0JgOii9uboyZwstRkodca5EvZ5k",
-  authDomain: window.location.hostname.endsWith('.vercel.app')
+  authDomain: (window.location.hostname.endsWith('.vercel.app') || window.location.hostname.endsWith('.netlify.app'))
     ? window.location.host
     : "gen-lang-client-0373387260.firebaseapp.com",
   projectId: "gen-lang-client-0373387260",
