@@ -180,15 +180,14 @@ export class FirebaseSyncBridge {
       this.enabled = true;
 
       authMod.onAuthStateChanged(this.auth, (user) => {
-        this.user = user;
-        this.clearListeners();
-        if (user) {
-          this.startListeners(user.uid);
-        }
-        this.onAuthChanged(user);
+        this._applyAuthUser(user);
       });
 
-      authMod.getRedirectResult(this.auth).catch((err) => {
+      authMod.getRedirectResult(this.auth).then((res) => {
+        if (res?.user) {
+          this._applyAuthUser(res.user);
+        }
+      }).catch((err) => {
         console.warn('Firebase redirect result error:', err);
         this.onError?.(err);
       });
@@ -198,6 +197,19 @@ export class FirebaseSyncBridge {
       console.warn('Firebase Web init skipped:', err);
       this.onError?.(err);
       return false;
+    }
+  }
+
+  _applyAuthUser(user) {
+    const prevUid = this.user?.uid || null;
+    const nextUid = user?.uid || null;
+    this.user = user || null;
+    if (prevUid !== nextUid) {
+      this.clearListeners();
+      if (user) {
+        this.startListeners(user.uid);
+      }
+      this.onAuthChanged(user || null);
     }
   }
 
@@ -228,7 +240,10 @@ export class FirebaseSyncBridge {
     }
 
     try {
-      await this.mods.authMod.signInWithPopup(this.auth, provider);
+      const cred = await this.mods.authMod.signInWithPopup(this.auth, provider);
+      if (cred?.user) {
+        this._applyAuthUser(cred.user);
+      }
       return 'popup';
     } catch (err) {
       const code = err?.code || '';
@@ -249,7 +264,7 @@ export class FirebaseSyncBridge {
         await this.mods.authMod.signInWithRedirect(this.auth, provider);
         return 'redirect';
       }
-      throw err;
+      throw new Error(code ? `Giriş hatası (${code}): ${err.message || ''}` : (err?.message || 'Giriş yapılamadı.'));
     }
   }
 

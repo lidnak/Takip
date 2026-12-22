@@ -1,4 +1,4 @@
-const CACHE_NAME = 'okudum-web-v11';
+const CACHE_NAME = 'okudum-web-v12';
 const CORE_ASSETS = [
   './',
   './index.html',
@@ -45,6 +45,27 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(event.request.url);
   if (url.origin !== self.location.origin) return;
 
+  // Network-first for HTML, JS, CSS, JSON so updates (like auth fixes) apply immediately on iOS/Android
+  const isCode = event.request.mode === 'navigate'
+    || /\.(html|js|css|json)$/i.test(url.pathname)
+    || url.pathname.endsWith('/');
+
+  if (isCode) {
+    event.respondWith(
+      fetch(event.request)
+        .then((response) => {
+          if (response && response.status === 200) {
+            const copy = response.clone();
+            caches.open(CACHE_NAME).then((cache) => cache.put(event.request, copy));
+          }
+          return response;
+        })
+        .catch(() => caches.match(event.request))
+    );
+    return;
+  }
+
+  // Cache-first for static fonts and paper textures
   event.respondWith(
     caches.match(event.request).then((cached) => {
       if (cached) return cached;

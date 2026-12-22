@@ -1618,6 +1618,7 @@ function openSettingsSheet() {
             Google hesabınızla giriş yaparak tüm okumalarınızı ve gruplarınızı bulutta güvenle eşitleyebilirsiniz.
           </div>
           ${fbCfg ? `<button class="pill-btn pill-btn-primary" id="fb-signin-btn">Google ile Giriş Yap</button>` : ''}
+          ${state.lastAuthError ? `<div style="margin-top:10px;padding:10px 12px;border-radius:14px;background:var(--missed-box);color:var(--missed-text);font-size:12px;line-height:1.4;font-weight:600;">${escapeHtml(state.lastAuthError)}</div>` : ''}
         `}
       </div>
     `;
@@ -1637,15 +1638,25 @@ function openSettingsSheet() {
       applyCustomizationToDom(state.customization);
       draw();
     });
-    sheetRoot.querySelector('#fb-signin-btn')?.addEventListener('click', async () => {
+    sheetRoot.querySelector('#fb-signin-btn')?.addEventListener('click', async (e) => {
+      const btn = e.currentTarget;
+      state.lastAuthError = null;
+      btn.disabled = true;
+      btn.textContent = 'Giriş yapılıyor...';
       try {
         const mode = await firebaseBridge.signInWithGoogle();
-        if (mode !== 'redirect') closeSheet();
+        if (mode !== 'redirect') {
+          if (state.cloudUser) closeSheet();
+          else draw();
+        }
       } catch (err) {
-        showToast(err.message || 'Giriş yapılamadı.');
+        state.lastAuthError = err?.message || 'Giriş yapılamadı.';
+        showToast(state.lastAuthError);
+        draw();
       }
     });
     sheetRoot.querySelector('#fb-signout-btn')?.addEventListener('click', async () => {
+      state.lastAuthError = null;
       closeSheet();
       await firebaseBridge.signOut();
     });
