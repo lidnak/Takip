@@ -1,0 +1,153 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/widget_root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent">
+
+    <!-- OneUI Weather-matched full-stadium pill card (87dp tall, 4dp side inset) -->
+    <FrameLayout
+        android:id="@+id/widget_pill_card"
+        android:layout_width="match_parent"
+        android:layout_height="87dp"
+        android:layout_gravity="center_vertical"
+        android:layout_marginStart="4dp"
+        android:layout_marginEnd="4dp">
+
+        <!-- Crisp flat-color full-pill Canvas background + shockwave ripple -->
+        <ImageView
+            android:id="@+id/widget_bg_canvas"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:contentDescription="@null"
+            android:scaleType="fitXY" />
+
+        <!-- Clean horizontal row: bold ring | big bold title + range | big centered book | > -->
+        <LinearLayout
+            android:id="@+id/widget_content_row"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingStart="10dp"
+            android:paddingTop="6dp"
+            android:paddingEnd="14dp"
+            android:paddingBottom="6dp">
+
+            <!-- Large bold progress ring + iconic thumbs-up hand (unread) / count (read) -->
+            <ImageView
+                android:id="@+id/widget_ring_button"
+                android:layout_width="68dp"
+                android:layout_height="68dp"
+                android:contentDescription="@string/cd_widget_mark_okudum"
+                android:scaleType="fitCenter" />
+
+            <!-- Prominent bold title + concise reading range only -->
+            <LinearLayout
+                android:id="@+id/widget_text_column"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="12dp"
+                android:layout_weight="1"
+                android:orientation="vertical"
+                android:paddingEnd="6dp">
+
+                <TextView
+                    android:id="@+id/widget_title"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:ellipsize="end"
+                    android:fontFamily="sans-serif-black"
+                    android:maxLines="1"
+                    android:text="@string/app_name"
+                    android:textColor="@color/widget_primary_text"
+                    android:textSize="20sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/widget_badge"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:visibility="gone" />
+
+                <TextView
+                    android:id="@+id/widget_range"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="2dp"
+                    android:ellipsize="end"
+                    android:maxLines="1"
+                    android:text="@string/widget_empty_subtitle"
+                    android:textColor="@color/widget_muted_text"
+                    android:textSize="13sp"
+                    android:textStyle="normal" />
+            </LinearLayout>
+
+            <!-- Small semi-transparent red "Okunmadı" pill (replaces clock icon when unread missed days exist) -->
+            <FrameLayout
+                android:id="@+id/widget_missed_pill_container"
+                android:layout_width="wrap_content"
+                android:layout_height="match_parent"
+                android:layout_marginEnd="4dp"
+                android:contentDescription="@string/cd_widget_missed_days"
+                android:visibility="gone">
+
+                <TextView
+                    android:id="@+id/widget_missed_pill"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_gravity="center_vertical"
+                    android:background="@drawable/widget_missed_pill_bg"
+                    android:includeFontPadding="false"
+                    android:maxLines="1"
+                    android:paddingStart="7dp"
+                    android:paddingTop="3.5dp"
+                    android:paddingEnd="7dp"
+                    android:paddingBottom="3.5dp"
+                    android:text="@string/widget_missed_pill_label"
+                    android:textColor="#D9FFFFFF"
+                    android:textSize="9.5sp"
+                    android:textStyle="bold" />
+            </FrameLayout>
+
+            <!-- Forward Arrow button shown after resolving a missed day -->
+            <ImageView
+                android:id="@+id/widget_clock_button"
+                android:layout_width="36dp"
+                android:layout_height="36dp"
+                android:layout_gravity="center_vertical"
+                android:layout_marginEnd="4dp"
+                android:contentDescription="@string/cd_widget_missed_days"
+                android:scaleType="fitCenter"
+                android:visibility="gone" />
+
+            <!-- Enlarged open-book icon vertically centered on the right -->
+            <ImageView
+                android:id="@+id/widget_open_book_button"
+                android:layout_width="46dp"
+                android:layout_height="36dp"
+                android:layout_gravity="center_vertical"
+                android:contentDescription="@string/cd_widget_open_reading_guide"
+                android:scaleType="fitCenter" />
+
+            <!-- Clean ">" group switcher to the right of the book icon -->
+            <FrameLayout
+                android:id="@+id/widget_cycle_container"
+                android:layout_width="32dp"
+                android:layout_height="match_parent"
+                android:layout_marginStart="2dp"
+                android:contentDescription="@string/widget_next_cd"
+                android:visibility="gone">
+
+                <TextView
+                    android:id="@+id/widget_cycle_button"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:gravity="center"
+                    android:text="›"
+                    android:textColor="@color/widget_primary_text"
+                    android:textSize="26sp"
+                    android:textStyle="bold" />
+            </FrameLayout>
+        </LinearLayout>
+    </FrameLayout>
+</FrameLayout>

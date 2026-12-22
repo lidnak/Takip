@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="widget_bg">#181A19</color>
+    <color name="widget_primary_text">#F4F6F5</color>
+    <color name="widget_muted_text">#9BA39E</color>
+    <color name="widget_btn_bg">#FFFFFF</color>
+    <color name="widget_btn_text">#000000</color>
+    <color name="widget_done_bg">#184D2B</color>
+    <color name="widget_done_text">#D9FCE4</color>
+    <color name="widget_cycle_bg">#272B29</color>
+</resources>
