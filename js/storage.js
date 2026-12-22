@@ -230,9 +230,13 @@ export class FirebaseSyncBridge {
 
     const ua = navigator.userAgent || '';
     const isIOS = /iPad|iPhone|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+    const isMobile = isIOS || /Android|Mobile|SamsungBrowser/i.test(ua);
     const isStandalone = window.matchMedia?.('(display-mode: standalone)').matches || window.navigator.standalone === true;
-    // On iOS Safari/PWA, cross-origin signInWithRedirect is blocked by Apple ITP; always use signInWithPopup on iOS.
-    const preferRedirect = !isIOS && (useRedirect || isStandalone || /SamsungBrowser/i.test(ua));
+    const isSameOriginAuth = loadFirebaseConfig()?.authDomain === window.location.host;
+    // When /__/auth proxy is same-origin (Vercel), signInWithRedirect is 100% first-party and works on iOS Safari, iOS Chrome, and Samsung Internet.
+    const preferRedirect = useRedirect
+      || (isSameOriginAuth && (isMobile || isStandalone))
+      || (!isIOS && (isStandalone || /SamsungBrowser/i.test(ua)));
 
     if (preferRedirect) {
       await this.mods.authMod.signInWithRedirect(this.auth, provider);

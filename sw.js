@@ -1,4 +1,4 @@
-const CACHE_NAME = 'okudum-web-v13';
+const CACHE_NAME = 'okudum-web-v14';
 const CORE_ASSETS = [
   './',
   './index.html',
@@ -44,6 +44,8 @@ self.addEventListener('fetch', (event) => {
   if (event.request.method !== 'GET') return;
   const url = new URL(event.request.url);
   if (url.origin !== self.location.origin) return;
+  // NEVER intercept Firebase Auth /__/auth/* or /__/firebase/* proxy routes
+  if (url.pathname.startsWith('/__/')) return;
 
   // Network-first for HTML, JS, CSS, JSON so updates (like auth fixes) apply immediately on iOS/Android
   const isCode = event.request.mode === 'navigate'
