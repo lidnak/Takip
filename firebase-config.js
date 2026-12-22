@@ -1,15 +1,13 @@
 /**
- * İsteğe Bağlı Firebase Web Yapılandırması (Android uygulamasıyla canlı senkronizasyon için).
- *
- * Firebase Console -> Project Settings -> Your apps -> Web app bölümünden aldığınız
- * yapılandırmayı buraya girebilir veya doğrudan uygulama içindeki
- * "Ayarlar -> Bulut Senkronizasyonu" menüsünden yapıştırabilirsiniz.
- *
- * Boş bırakıldığında uygulama tamamen cihaz içi (LocalStorage) olarak sorunsuz çalışır.
+ * Firebase Web Yapılandırması (Android uygulamasıyla canlı senkronizasyon).
+ * Vercel üzerinde aynı alan adı (first-party /__/auth proxy) kullanılarak
+ * iPhone Safari, iPhone Chrome ve Samsung Internet izleme engelleri (ITP) aşılır.
  */
 window.OKUDUM_FIREBASE_CONFIG = {
   apiKey: "AIzaSyCVeHoB0JgOii9uboyZwstRkodca5EvZ5k",
-  authDomain: "gen-lang-client-0373387260.firebaseapp.com",
+  authDomain: window.location.hostname.endsWith('.vercel.app')
+    ? window.location.host
+    : "gen-lang-client-0373387260.firebaseapp.com",
   projectId: "gen-lang-client-0373387260",
   storageBucket: "gen-lang-client-0373387260.firebasestorage.app",
   messagingSenderId: "919801736442",
